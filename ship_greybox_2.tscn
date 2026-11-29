@@ -1,0 +1,32 @@
+[gd_scene format=3 uid="uid://ca8pjk2niq70e"]
+
+[ext_resource type="PackedScene" uid="uid://880uri7pnt3k" path="res://Assets/ship_greybox2.glb" id="1_lcidx"]
+
+[node name="ship_greybox2" unique_id=990893080 instance=ExtResource("1_lcidx")]
+
+[node name="Railing_Bridge" parent="Ship/CrewModule" parent_id_path=PackedInt32Array(2087590996) index="228" unique_id=707160695]
+visible = false
+
+[node name="StaticBody3D" parent="Ship/CrewModule/Railing_Bridge" index="0" unique_id=505877316]
+visible = false
+
+[node name="CollisionShape3D" parent="Ship/CrewModule/Railing_Bridge/StaticBody3D" index="0" unique_id=634408685]
+visible = false
+
+[node name="Railing_Lab" parent="Ship/CrewModule" parent_id_path=PackedInt32Array(2087590996) index="229" unique_id=1095808769]
+visible = false
+
+[node name="StaticBody3D" parent="Ship/CrewModule/Railing_Lab" index="0" unique_id=1922474575]
+visible = false
+
+[node name="CollisionShape3D" parent="Ship/CrewModule/Railing_Lab/StaticBody3D" index="0" unique_id=1639445296]
+visible = false
+
+[node name="Railing_Living" parent="Ship/CrewModule" parent_id_path=PackedInt32Array(2087590996) index="230" unique_id=1027455146]
+visible = false
+
+[node name="StaticBody3D" parent="Ship/CrewModule/Railing_Living" index="0" unique_id=251946414]
+visible = false
+
+[node name="CollisionShape3D" parent="Ship/CrewModule/Railing_Living/StaticBody3D" index="0" unique_id=2023513830]
+visible = false

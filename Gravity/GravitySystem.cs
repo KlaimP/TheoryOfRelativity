@@ -24,6 +24,12 @@ public partial class GravitySystem : Node
     public static Vector3D Origin { get; private set; } = Vector3D.Zero;
     /// <summary>Вокруг кого держится начало координат (обычно игрок).</summary>
     public static Node3D Anchor;
+    /// <summary>
+    /// Тело, рядом с которым Anchor (ставит игрок). Начало координат каждый кадр едет вместе с ним:
+    /// тогда это тело и всё на нём (корабль, постройки) почти не двигаются в сцене, и их коллизии
+    /// не "съезжают", хотя планета летит по орбите со скоростью сотни м/с.
+    /// </summary>
+    public static CelestialBody AnchorFrame;
 
     public static float RecenterDistance = 1000f;    // как далеко Anchor может уйти от нуля сцены
     public static float ScaledSpaceStart = 50000f;   // дальше этого тела рисуются уменьшенными
@@ -48,7 +54,7 @@ public partial class GravitySystem : Node
     /// Переносит начало координат в мировую точку newOrigin. Все ноды верхнего уровня сцены
     /// (кроме тел, их ставит система) сдвигаются так, чтобы их мировая позиция не изменилась.
     /// </summary>
-    public static void ShiftOrigin(Vector3D newOrigin)
+    public static void ShiftOrigin(Vector3D newOrigin, bool placeBodies = true)
     {
         Vector3 delta = (Vector3)(Origin - newOrigin);
         Origin = newOrigin;
@@ -64,6 +70,7 @@ public partial class GravitySystem : Node
         if (IsInstanceValid(Anchor) && (scene == null || !scene.IsAncestorOf(Anchor)))
             Anchor.GlobalPosition += delta;
 
+        if (!placeBodies) return;
         foreach (var b in Bodies)
             if (b.Initialized) b.Place(Origin);
     }
@@ -121,6 +128,12 @@ public partial class GravitySystem : Node
 
         double sim = delta * TimeScale;
         foreach (var b in _ordered) b.Advance(delta, sim);
+
+        // Начало координат едет вместе с телом игрока: в сцене это тело остаётся на месте, двигается остальной мир.
+        // Игрок при этом тоже сдвигается назад, а потом сам переносится вместе с телом - в итоге остаётся рядом с ним.
+        if (IsInstanceValid(AnchorFrame) && AnchorFrame.Initialized && AnchorFrame.FrameShift.LengthSquared() > 0)
+            ShiftOrigin(Origin + AnchorFrame.FrameShift, placeBodies: false);
+
         foreach (var b in _ordered) b.Place(Origin);
     }
 
@@ -235,22 +248,13 @@ public partial class GravitySystem : Node
     /// К какому телу привязан игрок (относительно него считается скорость, вместе с ним игрок летит по орбите).
     /// Обычно это самое "глубокое" тело, в зоне влияния которого точка (луна > планета > солнце).
     /// Но если солнце сюда своей гравитацией не достаёт (вне его PlayerGravityRange), игрок остаётся
-    /// с ближайшей планетой: так солнце не "захватывает" игрока, пока к нему не подлетишь.
+    /// с ближайшим телом (обычно планетой): так солнце не "захватывает" игрока, пока к нему не подлетишь.
     /// </summary>
     public static CelestialBody FindFrame(Vector3D p)
     {
         CelestialBody frame = FindSoiFrame(p);
         if (frame == null || frame.Moves || frame.InPlayerGravityRange(p)) return frame;
-
-        CelestialBody nearest = null;
-        double bestD = double.MaxValue;
-        foreach (var b in Bodies)
-        {
-            if (!b.Initialized || !b.Moves) continue;
-            double d = b.SurfaceDistance(p);
-            if (d < bestD) { bestD = d; nearest = b; }
-        }
-        return nearest ?? frame;
+        return Nearest(p) ?? frame;
     }
 
     /// <summary>Самое "глубокое" тело, в зоне влияния которого находится точка (луна > планета > солнце).</summary>
@@ -275,13 +279,13 @@ public partial class GravitySystem : Node
         return best ?? strongest;
     }
 
-    /// <summary>Солнце: самое тяжёлое тело, которое ни вокруг чего не вращается.</summary>
+    /// <summary>Солнце: самое тяжёлое тело, которое ни вокруг чего не вращается (чёрные дыры не в счёт - они не светят).</summary>
     public static CelestialBody FindSun()
     {
         CelestialBody best = null;
         foreach (var b in Bodies)
         {
-            if (!b.Initialized || b.Parent != null) continue;
+            if (!b.Initialized || b.Parent != null || b is BlackHole) continue;
             if (best == null || b.GM > best.GM) best = b;
         }
         return best;

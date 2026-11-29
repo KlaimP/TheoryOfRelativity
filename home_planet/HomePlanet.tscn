@@ -1,0 +1,56 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://home_planet/home_planet.glb" id="1_glb"]
+[ext_resource type="Script" path="res://home_planet/home_planet.gd" id="2_script"]
+[ext_resource type="Shader" path="res://home_planet/atmosphere.gdshader" id="3_atmo"]
+[ext_resource type="Shader" path="res://home_planet/water.gdshader" id="4_water"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_water"]
+radius = 180.0
+height = 360.0
+radial_segments = 192
+rings = 96
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_water"]
+render_priority = -1
+shader = ExtResource("4_water")
+
+[sub_resource type="SphereMesh" id="SphereMesh_atmo"]
+radius = 250.0
+height = 500.0
+radial_segments = 96
+rings = 48
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_atmo"]
+render_priority = 1
+shader = ExtResource("3_atmo")
+shader_parameter/planet_radius = 180.0
+shader_parameter/atmosphere_radius = 250.0
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_gravity"]
+radius = 900.0
+
+[node name="HomePlanet" type="Node3D"]
+script = ExtResource("2_script")
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="Water" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("SphereMesh_water")
+material_override = SubResource("ShaderMaterial_water")
+
+[node name="Atmosphere" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("SphereMesh_atmo")
+material_override = SubResource("ShaderMaterial_atmo")
+
+[node name="GravityField" type="Area3D" parent="."]
+gravity_space_override = 3
+gravity_point = true
+gravity_point_unit_distance = 0.0
+gravity_point_center = Vector3(0, 0, 0)
+gravity = 9.8
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GravityField"]
+shape = SubResource("SphereShape3D_gravity")

@@ -63,6 +63,7 @@ public partial class CelestialBody : Node3D
     public bool Moves => Parent != null && !FixedInSpace;     // летит ли тело по орбите
     public Vector3 BaseScale => _baseScale;                   // масштаб узла из редактора (без уменьшения scaled space)
     public Vector3 FrameTranslation { get; private set; }     // сдвиг центра за последний тик
+    public Vector3D FrameShift { get; private set; }          // тот же сдвиг в double (точно, даже при огромных скоростях)
     public Basis FrameRotation { get; private set; } = Basis.Identity; // поворот вокруг центра за последний тик
     public float Soi { get; private set; } = float.PositiveInfinity;   // зона влияния
 
@@ -219,6 +220,7 @@ public partial class CelestialBody : Node3D
         }
 
         Vector3D shift = WorldPosition - oldPos;
+        FrameShift = shift;
         FrameTranslation = (Vector3)shift;
         WorldVelocity = realDt > 0 ? shift / realDt : Vector3D.Zero;
     }

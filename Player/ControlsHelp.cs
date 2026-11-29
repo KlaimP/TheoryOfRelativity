@@ -60,10 +60,12 @@ public partial class ControlsHelp : CanvasLayer
         CelestialBody f = Player.Frame;
         Vector3D world = GravitySystem.ToWorld(Player.GlobalPosition);
         double alt = f.SurfaceDistance(world);
-        string state = Player.Grounded ? "на земле" : Player.InFreeFlight ? "невесомость" : "в воздухе";
+        string state = Player.Climbing ? "на лестнице" : Player.Grounded ? "на земле" : Player.InFreeFlight ? "невесомость" : "в воздухе";
         CelestialBody strongest = StrongestPull(world);
         string pull = strongest != null ? $" (сильнее всех тянет {strongest.Name})" : "";
         string jetpack = Player.JetpackOn ? "ВКЛ" : "выкл";
+        if (Player.Ship != null)
+            state += $"  ·  в корабле (гравитация {(Player.Ship.GravityOn ? "вкл" : "выкл")}, {K(Controls.ShipGravity)})";
         _status.Text = $"{f.Name}  ·  высота {FormatDistance(alt)}  ·  скорость {Player.RelativeVelocity.Length():0.0} м/с" +
                        $"  ·  {state}  ·  время x{GravitySystem.TimeScale:0.##}      {hint}\n" +
                        $"гравитация {FormatGravity(Player.Gravity.Length())}{pull}  ·  джетпак ({K(Controls.Jetpack)}): {jetpack}";
@@ -92,6 +94,10 @@ public partial class ControlsHelp : CanvasLayer
         $"   {K(Controls.Sprint)}   бег\n" +
         $"   {K(Controls.Jump)}   прыжок\n" +
         $"   {K(Controls.MoveForward)} {K(Controls.MoveLeft)} {K(Controls.MoveBackward)} {K(Controls.MoveRight)} в прыжке   немного подрулить\n\n" +
+        "Лестница\n" +
+        $"   {K(Controls.Interact)}   взяться / отпустить (наведи прицел на ступеньки)\n" +
+        $"   {K(Controls.MoveForward)} / {K(Controls.MoveBackward)}   вверх / вниз\n" +
+        $"   {K(Controls.Jump)}   спрыгнуть (туда, куда смотришь) - так сходят на палубу\n\n" +
         "Джетпак\n" +
         $"   {K(Controls.Jetpack)}   включить / выключить\n" +
         $"   {K(Controls.MoveForward)} {K(Controls.MoveLeft)} {K(Controls.MoveBackward)} {K(Controls.MoveRight)}   тяга вперёд / вбок\n" +
@@ -101,6 +107,12 @@ public partial class ControlsHelp : CanvasLayer
         "Невесомость (гравитация слабее 5 м/с²)\n" +
         "   Мышь   поворот в любую сторону\n" +
         $"   {K(Controls.RollLeft)} / {K(Controls.RollRight)}   крен\n\n" +
+        "Взаимодействие\n" +
+        $"   {K(Controls.Interact)}   то, на что смотришь: люк, кнопка, терминал (подсказка внизу экрана)\n\n" +
+        "Корабль\n" +
+        "   терминал у подножия - подняться на борт, люк на крыше - вход\n" +
+        "   боковые пульты мостика - прыжок к чёрной дыре / домой (временно, пока нет полёта)\n" +
+        $"   {K(Controls.ShipGravity)}   гравитация (то же, что кнопка на пульте мостика)\n\n" +
         "Мир\n" +
         $"   {K(Controls.TimeFaster)} / {K(Controls.TimeSlower)}   ускорить / замедлить время\n" +
         "   Esc   освободить мышь (клик - вернуть)\n" +

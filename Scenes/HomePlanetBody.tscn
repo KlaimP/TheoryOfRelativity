@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://bx2abo1iv43bt" path="res://Gravity/CelestialBody.cs" id="1_body"]
+[ext_resource type="PackedScene" path="res://home_planet/HomePlanet.tscn" id="2_planet"]
+
+[node name="Planet" type="Node3D"]
+script = ExtResource("1_body")
+Radius = 180.0
+SurfaceGravity = 9.8
+SpinPeriod = 600.0
+AutoCollider = false
+
+[node name="HomePlanet" parent="." instance=ExtResource("2_planet")]

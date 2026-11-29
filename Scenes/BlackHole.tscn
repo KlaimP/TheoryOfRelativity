@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Gravity/BlackHole.cs" id="1_bh"]
+[ext_resource type="Material" path="res://Shaders/black_hole.tres" id="2_mat"]
+
+[node name="BlackHole" type="Node3D"]
+transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, 0, 0, 0)
+script = ExtResource("1_bh")
+Radius = 300.0
+SurfaceGravity = 400.0
+PlayerGravityRange = 6000.0
+FixedInSpace = true
+AutoCollider = false
+LensMaterial = ExtResource("2_mat")

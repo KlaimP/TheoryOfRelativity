@@ -46,6 +46,10 @@ public partial class SpacePlayer : CharacterBody3D
     [Export] public float AirControl = 3f;           // подруливание в прыжке без джетпака (м/с²). Маленькое - как у человека
     [Export] public float LandingFriction = 1f;      // при ударе о землю гасит скольжение: 1 = вся скорость удара идёт в трение
 
+    [ExportGroup("Ladder")]
+    [Export] public float ClimbSpeed = 2.5f;         // скорость подъёма по лестнице (м/с)
+    [Export] public float LadderJumpOff = 3.5f;      // с какой скоростью спрыгиваем с лестницы (Space) - чтобы перескочить край шахты
+
     [ExportGroup("Jetpack")]
     [Export] public bool JetpackStartsOn = false;          // включён ли джетпак при старте
     [Export] public float ThrustAcceleration = 14f;        // тяга (м/с²). Чтобы взлететь с планеты, нужно больше её гравитации (12)
@@ -68,6 +72,7 @@ public partial class SpacePlayer : CharacterBody3D
     [ExportGroup("Start")]
     [Export] public bool SpawnOnNearestBody = true;          // поставить игрока на поверхность при старте
     [Export] public NodePath SpawnBodyPath = new NodePath(); // на какое тело; пусто = ближайшее к игроку в редакторе
+    [Export] public string SpawnMarkerName = "PlayerSpawn";  // маркер в модели тела, на который встать (нет - встаём на поверхность)
     [Export] public bool ShowHud = true;                     // строка состояния и памятка F1
     [Export] public bool LogDiagnostics = true;
 
@@ -77,6 +82,11 @@ public partial class SpacePlayer : CharacterBody3D
 
     public CelestialBody Frame => _frame;       // тело, к которому мы привязаны
     public bool Grounded => _grounded;           // стоим ли на земле
+    public bool Climbing => _climbing;           // держимся за лестницу
+    public Ship Ship => _ship;                   // корабль, внутри которого мы (или null)
+    public Camera3D Camera => _camera;
+    public PlayerInteraction Interaction { get; private set; }  // луч из камеры и подсказки "[E] ..."
+    public float StandHeight => _spawnHeight;    // высота центра игрока над полом, когда он стоит
     public bool InFreeFlight => _freeFlight;     // невесомость
     public bool JetpackOn => _jetpackOn;
     public Vector3 RelativeVelocity => _vel;     // скорость относительно Frame
@@ -89,10 +99,13 @@ public partial class SpacePlayer : CharacterBody3D
     private Camera3D _camera;
     private bool _ownsCamera;          // true = камеру создали мы, и мышь обрабатываем мы
     private CelestialBody _frame;
-    private Vector3 _vel;              // в воздухе: относительно центра тела; на земле: относительно вращающейся поверхности
+    private Ship _ship;                // внутри корабля: скорость считается относительно него, и он нас переносит
+    private Vector3 _vel;              // в корабле: относительно корабля; в воздухе: относительно центра тела; на земле: относительно поверхности
     private Vector3 _gravity;
     private Vector3 _up = Vector3.Up;  // "верх" в этом кадре (против гравитации)
     private bool _grounded;
+    private bool _climbing;            // держимся за лестницу
+    private ShipLadder _ladder;        // за какую
     private bool _freeFlight;
     private bool _jetpackOn;
     private bool _started;
@@ -121,7 +134,11 @@ public partial class SpacePlayer : CharacterBody3D
 
     public override void _ExitTree()
     {
-        if (GravitySystem.Anchor == this) GravitySystem.Anchor = null;
+        if (GravitySystem.Anchor == this)
+        {
+            GravitySystem.Anchor = null;
+            GravitySystem.AnchorFrame = null;
+        }
     }
 
     public override void _Ready()
@@ -130,6 +147,8 @@ public partial class SpacePlayer : CharacterBody3D
         _jetpackOn = JetpackStartsOn;
         Controls.EnsureDefaults();
         if (ShowHud) AddChild(new ControlsHelp { Player = this });
+        Interaction = new PlayerInteraction { Player = this };
+        AddChild(Interaction);
 
         // Коллизия: берём свою CollisionShape3D или создаём капсулу ростом 1.8 м
         CollisionShape3D shape = null;
@@ -198,19 +217,33 @@ public partial class SpacePlayer : CharacterBody3D
             return;
         }
 
-        // направление "вверх от центра тела" берём из того, как игрок и тело стояли в редакторе
-        Vector3 n = _authoredPos - body.AuthoredPosition;
-        n = n.LengthSquared() < 1e-4f ? Vector3.Up : n.Normalized();
+        Vector3 n, fwd;
+        Vector3D spawn;
+        Node3D marker = FindSpawnMarker(body);
+        if (marker != null)
+        {
+            // 1. Маркер в модели планеты (PlayerSpawn): встаём на него, смотрим туда же, куда он (-Z)
+            n = (marker.GlobalPosition - body.RenderPosition).Normalized();
+            fwd = -marker.GlobalTransform.Basis.Z;
+            spawn = GravitySystem.ToWorld(marker.GlobalPosition + n * (_spawnHeight + 0.1f));
+        }
+        else
+        {
+            // 2. Без маркера: направление "вверх от центра" - как игрок и тело стояли в редакторе,
+            //    а высоту поверхности ищем лучом сверху (у планеты с рельефом земля выше или ниже Radius)
+            n = _authoredPos - body.AuthoredPosition;
+            n = n.LengthSquared() < 1e-4f ? Vector3.Up : n.Normalized();
+            fwd = -GlobalTransform.Basis.Z;
+            spawn = body.WorldPosition + (Vector3D)n * (SurfaceHeight(body, n) + _spawnHeight);
+        }
 
-        // смотрим туда же, куда смотрел игрок в редакторе, но параллельно земле
-        Vector3 fwd = -GlobalTransform.Basis.Z;
+        // смотрим вдоль земли
         fwd -= n * fwd.Dot(n);
         if (fwd.LengthSquared() < 1e-4f) fwd = n.Cross(Vector3.Right);
         fwd = fwd.Normalized();
         Vector3 right = fwd.Cross(n).Normalized();
 
         // переносим центр мира прямо в точку спавна: тело может быть очень далеко от нуля
-        Vector3D spawn = body.WorldPosition + (Vector3D)n * (body.Radius + _spawnHeight);
         GravitySystem.ShiftOrigin(spawn);
         GlobalTransform = new Transform3D(new Basis(right, n, -fwd), Vector3.Zero);
         ResetPhysicsInterpolation();
@@ -218,6 +251,70 @@ public partial class SpacePlayer : CharacterBody3D
         _frame = GravitySystem.FindFrame(spawn);
         // в воздухе скорость не включает вращение тела, поэтому добавляем его, чтобы стоять на месте относительно поверхности
         _vel = _frame != null ? _frame.SpinVelocityAt(GlobalPosition) : Vector3.Zero;
+    }
+
+    /// <summary>
+    /// Мгновенно переносит игрока в точку сцены (лучше делать в темноте, через ScreenFade).
+    /// forward - куда смотреть (вдоль пола); Vector3.Zero = не менять направление взгляда.
+    /// </summary>
+    public void Teleport(Vector3 scenePos, Vector3 forward)
+    {
+        _climbing = false;
+        _ladder = null;
+        _grounded = false;
+
+        // Встаём ногами к текущей гравитации, смотрим в forward
+        Vector3 up = _up.LengthSquared() > 0.5f ? _up : GlobalTransform.Basis.Y;
+        Basis basis = GlobalTransform.Basis;
+        if (forward.LengthSquared() > 1e-4f)
+        {
+            Vector3 fwd = (forward - up * forward.Dot(up)).Normalized();
+            basis = new Basis(fwd.Cross(up).Normalized(), up, -fwd);
+            _pitch = 0f;
+            if (_ownsCamera) _camera.Rotation = Vector3.Zero;
+        }
+        GlobalTransform = new Transform3D(basis, scenePos);
+        ResetPhysicsInterpolation();
+
+        // Скорость: в корабле - ноль относительно корабля; снаружи - стоим на месте относительно вращающейся поверхности
+        _ship = Ship.FindContaining(scenePos);
+        _vel = _ship == null && _frame != null ? _frame.SpinVelocityAt(scenePos) : Vector3.Zero;
+    }
+
+    /// <summary>
+    /// Переносит игрока ровно в transform (вместе с поворотом), ничего больше не меняя: используется, когда корабль
+    /// переставляют вместе с игроком внутри (игрок остаётся на том же месте корабля, на лестнице - так на лестнице).
+    /// </summary>
+    public void TeleportTo(Transform3D transform)
+    {
+        GlobalTransform = transform;
+        ResetPhysicsInterpolation();
+        _ship = Ship.FindContaining(transform.Origin);
+        _vel = Vector3.Zero;
+    }
+
+    /// <summary>Маркер точки появления внутри тела (не внутри корабля - у него свой PlayerSpawn).</summary>
+    private Node3D FindSpawnMarker(CelestialBody body)
+    {
+        if (string.IsNullOrEmpty(SpawnMarkerName)) return null;
+        foreach (Node n in body.FindChildren(SpawnMarkerName, "Node3D", true, false))
+        {
+            bool inShip = false;
+            for (Node p = n.GetParent(); p != null && p != body; p = p.GetParent())
+                if (p is Ship) { inShip = true; break; }
+            if (!inShip) return (Node3D)n;
+        }
+        return null;
+    }
+
+    /// <summary>Расстояние от центра тела до его поверхности в направлении dir (луч сверху вниз; не нашли - Radius).</summary>
+    private float SurfaceHeight(CelestialBody body, Vector3 dir)
+    {
+        Vector3 from = body.RenderPosition + dir * (body.Radius * 2f);
+        var query = PhysicsRayQueryParameters3D.Create(from, body.RenderPosition);
+        query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
+        return hit.Count > 0 ? (hit["position"].AsVector3() - body.RenderPosition).Length() : body.Radius;
     }
 
     private CelestialBody NearestAuthoredBody()
@@ -298,14 +395,19 @@ public partial class SpacePlayer : CharacterBody3D
         if (Input.IsActionJustPressed(Controls.Jetpack)) _jetpackOn = !_jetpackOn;
 
         UpdateFrame();                       // 1
+        UpdateShip();                        //   зашли в корабль / вышли из него
+        GravitySystem.AnchorFrame = _frame;  //   центр мира едет вместе с нашим телом
         CarryWithFrame();                    // 2
         UpdateGravity(dt);                   // 3
         InputState input = ReadInput();      // 4
+        UpdateClimbing(input, dt);           //    хватаемся за лестницу / отпускаем её
 
-        if (_grounded) MoveOnGround(input, dt); // 5
+        if (_climbing) MoveOnLadder(input, dt); // 5
+        else if (_grounded) MoveOnGround(input, dt);
         else MoveInAir(input, dt);
 
-        _vel += _gravity * dt;               // гравитация действует всегда (на земле её гасит пол)
+        // гравитация действует всегда (на земле её гасит пол), кроме лестницы - там держимся руками
+        if (!_climbing) _vel += _gravity * dt;
 
         Vector3 velBefore = _vel;            // 6
         UpDirection = _up;
@@ -330,9 +432,45 @@ public partial class SpacePlayer : CharacterBody3D
         CelestialBody newFrame = GravitySystem.FindFrame(GravitySystem.ToWorld(GlobalPosition));
         if (newFrame == _frame) return;
 
-        Vector3 inertial = _vel + FrameVelocity(_frame, _grounded);  // скорость "в пространстве"
+        // в корабле скорость считается относительно корабля - смена тела снаружи её не меняет
+        if (_ship != null) { _frame = newFrame; return; }
+
+        Vector3 inertial = _vel + FrameVelocity(_frame, Attached);  // скорость "в пространстве"
         _frame = newFrame;
-        _vel = inertial - FrameVelocity(_frame, _grounded);          // та же скорость, но относительно нового тела
+        _vel = inertial - FrameVelocity(_frame, Attached);          // та же скорость, но относительно нового тела
+    }
+
+    /// <summary>
+    /// Зашли в корабль или вышли из него. Корабль - своя система отсчёта: внутри скорость считается
+    /// относительно него. При переходе пересчитываем скорость, чтобы настоящая скорость не изменилась.
+    /// </summary>
+    private void UpdateShip()
+    {
+        Ship ship = Ship.FindContaining(GlobalPosition);
+        if (ship == _ship) return;
+
+        Vector3 inertial = _ship != null
+            ? _vel + _ship.PointVelocity(GlobalPosition)
+            : _vel + FrameVelocity(_frame, Attached);
+        _ship = ship;
+        _vel = _ship != null
+            ? inertial - _ship.PointVelocity(GlobalPosition)
+            : inertial - FrameVelocity(_frame, Attached);
+    }
+
+    /// <summary>
+    /// Стоим на земле или держимся за лестницу: тогда едем вместе с вращающейся поверхностью,
+    /// и скорость _vel считается относительно неё. В воздухе - относительно центра тела.
+    /// </summary>
+    private bool Attached => _grounded || _climbing;
+
+    /// <summary>Перевод скорости при смене Attached: добавляем или убираем скорость вращающейся поверхности под нами.</summary>
+    private void ConvertAttachment(bool before, bool after)
+    {
+        // в корабле переводить нечего: там нас всегда везёт корабль, на полу мы или в воздухе
+        if (_frame == null || _ship != null || before == after) return;
+        Vector3 spin = _frame.SpinVelocityAt(GlobalPosition);
+        _vel += after ? -spin : spin;
     }
 
     /// <summary>Скорость тела (и, если стоим на нём, скорость его вращающейся поверхности под нами).</summary>
@@ -348,14 +486,26 @@ public partial class SpacePlayer : CharacterBody3D
 
     /// <summary>
     /// GravitySystem в этом кадре уже сдвинул тело по орбите и повернул вокруг оси.
-    /// Стоим на земле - едем вместе с поверхностью (и поворачиваемся вместе с ней).
+    /// Стоим на земле (или на лестнице) - едем вместе с поверхностью и поворачиваемся вместе с ней.
     /// В воздухе - только летим вместе с центром тела, а вращение под нами не тащит.
     /// </summary>
     private void CarryWithFrame()
     {
+        // Внутри корабля едем вместе с ним всегда - и на полу, и в прыжке (воздух в корабле движется вместе с ним)
+        if (_ship != null)
+        {
+            Basis sr = _ship.FrameRotation;
+            Vector3 oldShipPos = _ship.GlobalPosition - _ship.FrameTranslation; // где был корабль в прошлом кадре
+            Vector3 shipRel = GlobalPosition - oldShipPos;
+            GlobalTransform = new Transform3D((sr * GlobalTransform.Basis).Orthonormalized(),
+                                              _ship.GlobalPosition + sr * shipRel);
+            _vel = sr * _vel;
+            return;
+        }
+
         if (_frame == null) return;
 
-        if (_grounded)
+        if (Attached)
         {
             Basis r = _frame.FrameRotation;                                      // поворот тела за кадр
             Vector3 oldCenter = _frame.RenderPosition - _frame.FrameTranslation; // где был центр тела
@@ -381,7 +531,10 @@ public partial class SpacePlayer : CharacterBody3D
     /// </summary>
     private void UpdateGravity(float dt)
     {
-        _gravity = GravitySystem.GravityAt(GravitySystem.ToWorld(GlobalPosition), _frame);
+        // в корабле - его искусственная гравитация "к полу" (или невесомость, если она выключена)
+        _gravity = _ship != null
+            ? _ship.GravityAt(GlobalPosition)
+            : GravitySystem.GravityAt(GravitySystem.ToWorld(GlobalPosition), _frame);
         float g = _gravity.Length();
 
         // Небольшой запас (10%), чтобы на самой границе режим не мигал туда-сюда каждый кадр.
@@ -421,8 +574,9 @@ public partial class SpacePlayer : CharacterBody3D
         }
         if (_ownsCamera)
         {
+            // E - и крен, и "взаимодействовать": если смотрим на кнопку или люк, не крутимся
             float roll = Controls.Axis(Controls.RollLeft, Controls.RollRight);
-            if (roll != 0f) RotateObjectLocal(Vector3.Back, roll * RollSpeed * dt);
+            if (roll != 0f && Interaction?.Target == null) RotateObjectLocal(Vector3.Back, roll * RollSpeed * dt);
         }
         Transform3D t = GlobalTransform;
         t.Basis = t.Basis.Orthonormalized();
@@ -559,21 +713,98 @@ public partial class SpacePlayer : CharacterBody3D
         // пол есть, если коснулись поверхности, а гравитация хоть немного прижимает к ней
         // (в невесомости тоже можно приземлиться: дальше игрок сам встанет ногами к поверхности)
         bool nowGrounded = IsOnFloor() && _gravity.LengthSquared() > 1e-6f;
+        bool landed = nowGrounded && !_grounded;
 
-        if (_frame != null && nowGrounded != _grounded)
-        {
-            Vector3 spin = _frame.SpinVelocityAt(GlobalPosition);
-            _vel += nowGrounded ? -spin : spin;
-        }
+        bool wasAttached = Attached;
+        _grounded = nowGrounded;
+        ConvertAttachment(wasAttached, Attached);
 
-        if (nowGrounded && !_grounded)
+        if (landed && !_climbing)
         {
             float impact = Mathf.Max(0f, -velBefore.Dot(_up));    // скорость, с которой ударились о землю
             float vUp = _vel.Dot(_up);
             Vector3 horiz = (_vel - _up * vUp).MoveToward(Vector3.Zero, impact * LandingFriction);
             _vel = horiz + _up * Mathf.Min(vUp, 0f);
         }
+    }
 
-        _grounded = nowGrounded;
+    // ---------------------------------------------------------------------
+    //  Лестница
+    // ---------------------------------------------------------------------
+
+    // Лестница сама игрока не хватает: только по E (см. ShipLadder). Поэтому случайно пройдя рядом
+    // или упав в шахту, за неё не зацепишься, и после того как отпустил, обратно не притянет.
+
+    /// <summary>Взяться за лестницу (вызывает ShipLadder по E).</summary>
+    public void GrabLadder(ShipLadder ladder)
+    {
+        if (_freeFlight || !ladder.CanHold(GlobalPosition)) return;
+        _ladder = ladder;
+        SetClimbing(true);
+    }
+
+    /// <summary>Отпустить лестницу.</summary>
+    public void ReleaseLadder()
+    {
+        SetClimbing(false);
+        _ladder = null;
+    }
+
+    /// <summary>
+    /// Пока держимся, проверяем, не пора ли отпустить:
+    ///   - E (если прицел не на чём-то другом - иначе E нажмёт ту кнопку);
+    ///   - спустились до нижнего конца лестницы, стоим на полу и жмём S;
+    ///   - лестница кончилась / слишком далеко от неё / пропала гравитация.
+    /// </summary>
+    private void UpdateClimbing(InputState input, float dt)
+    {
+        if (!_climbing) return;
+
+        bool lost = _ladder == null || !IsInstanceValid(_ladder) || _freeFlight || !_ladder.CanHold(GlobalPosition);
+        bool letGo = Input.IsActionJustPressed(Controls.Interact) && Interaction?.Target == null;
+        bool atBottom = !lost && _ladder.Along(GlobalPosition) < -_ladder.HalfHeight + 1.5f;
+        bool stepOff = _grounded && atBottom && input.Move.Y < 0f;
+
+        if (lost || letGo || stepOff) ReleaseLadder();
+    }
+
+    private void SetClimbing(bool climbing)
+    {
+        if (climbing == _climbing) return;
+        bool wasAttached = Attached;
+        _climbing = climbing;
+        ConvertAttachment(wasAttached, Attached);
+    }
+
+    /// <summary>
+    /// На лестнице: W/S - вверх/вниз, A/D - немного вбок, Space - спрыгнуть.
+    /// Игрока мягко подтягивает к оси лестницы (если взялся с палубы - он плавно "подойдёт" к ней),
+    /// чтобы не цепляться за края дыр в полах.
+    /// </summary>
+    private void MoveOnLadder(InputState input, float dt)
+    {
+        Vector3 ladderUp = _ladder.Up;
+
+        if (input.JumpPressed)
+        {
+            // Спрыгиваем туда, куда смотрим. Если смотрим на саму лестницу - от неё (назад).
+            GroundAxes(out Vector3 forward, out _);
+            Vector3 away = _ladder.FacingWorld;
+            Vector3 dir = forward.Dot(-away) > 0.5f ? away : forward;
+            ReleaseLadder();
+            _vel = dir * LadderJumpOff + _up * 2.5f;
+            return;
+        }
+
+        GroundAxes(out _, out Vector3 right);
+
+        // подтягивание к оси: чем дальше, тем быстрее, но не быстрее 2.5 м/с
+        Vector3 pull = -_ladder.OffsetFromAxis(GlobalPosition) * 4f;
+        if (pull.Length() > 2.5f) pull = pull.Normalized() * 2.5f;
+
+        Vector3 target = ladderUp * (input.Move.Y * ClimbSpeed)
+                       + right * (input.Move.X * ClimbSpeed * 0.4f)
+                       + pull;
+        _vel = _vel.MoveToward(target, 20f * dt);
     }
 }

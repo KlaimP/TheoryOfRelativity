@@ -1,0 +1,100 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://alien_planet/alien_planet.glb" id="1_glb"]
+[ext_resource type="Script" path="res://alien_planet/alien_planet.gd" id="2_script"]
+[ext_resource type="Shader" path="res://home_planet/atmosphere.gdshader" id="3_atmo"]
+[ext_resource type="Shader" path="res://alien_planet/acid.gdshader" id="4_acid"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_acid"]
+radius = 150.0
+height = 300.0
+radial_segments = 192
+rings = 96
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_acid"]
+render_priority = -1
+shader = ExtResource("4_acid")
+
+[sub_resource type="SphereMesh" id="SphereMesh_atmo"]
+radius = 215.0
+height = 430.0
+radial_segments = 96
+rings = 48
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_atmo"]
+render_priority = 1
+shader = ExtResource("3_atmo")
+shader_parameter/planet_radius = 150.0
+shader_parameter/atmosphere_radius = 215.0
+shader_parameter/day_color = Color(0.15, 0.95, 0.75, 1)
+shader_parameter/sunset_color = Color(0.95, 0.2, 0.75, 1)
+shader_parameter/density_falloff = 3.0
+shader_parameter/sky_intensity = 4.5
+shader_parameter/sky_opacity = 14.0
+shader_parameter/haze_opacity = 2.2
+shader_parameter/sun_glow = 1.2
+shader_parameter/sun_glow_size = 120.0
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_gravity"]
+radius = 700.0
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_spores"]
+emission_shape = 3
+emission_box_extents = Vector3(60, 8, 60)
+direction = Vector3(0, 1, 0)
+spread = 180.0
+initial_velocity_min = 0.1
+initial_velocity_max = 0.5
+gravity = Vector3(0, 0.05, 0)
+scale_min = 0.5
+scale_max = 1.6
+turbulence_enabled = true
+turbulence_noise_strength = 0.6
+turbulence_noise_scale = 6.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spore"]
+transparency = 1
+albedo_color = Color(0.6, 1, 0.9, 0.85)
+emission_enabled = true
+emission = Color(0.4, 1, 0.85, 1)
+emission_energy_multiplier = 3.0
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_spore"]
+material = SubResource("StandardMaterial3D_spore")
+size = Vector2(0.09, 0.09)
+
+[node name="AlienPlanet" type="Node3D"]
+script = ExtResource("2_script")
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="Acid" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("SphereMesh_acid")
+material_override = SubResource("ShaderMaterial_acid")
+
+[node name="Atmosphere" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("SphereMesh_atmo")
+material_override = SubResource("ShaderMaterial_atmo")
+
+[node name="Spores" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 163, 0)
+amount = 600
+lifetime = 16.0
+preprocess = 16.0
+visibility_aabb = AABB(-80, -30, -80, 160, 60, 160)
+process_material = SubResource("ParticleProcessMaterial_spores")
+draw_pass_1 = SubResource("QuadMesh_spore")
+
+[node name="GravityField" type="Area3D" parent="."]
+gravity_space_override = 3
+gravity_point = true
+gravity_point_unit_distance = 0.0
+gravity_point_center = Vector3(0, 0, 0)
+gravity = 9.8
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GravityField"]
+shape = SubResource("SphereShape3D_gravity")

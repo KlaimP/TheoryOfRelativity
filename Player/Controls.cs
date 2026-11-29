@@ -16,7 +16,9 @@ public static class Controls
     public const string Down = "thrust_down";       // в воздухе - тяга вниз
     public const string Sprint = "sprint";          // бег на земле, усиленная тяга в воздухе
     public const string Jetpack = "jetpack_toggle"; // включить / выключить джетпак
+    public const string Interact = "interact";      // взаимодействовать с тем, на что смотришь (люк, кнопка)
     public const string MatchVelocity = "match_velocity";
+    public const string ShipGravity = "ship_gravity_toggle"; // временно: гравитация корабля (потом - кнопка на панели)
     public const string RollLeft = "camera_roll_left";
     public const string RollRight = "camera_roll_right";
     public const string TimeFaster = "time_faster";
@@ -26,7 +28,7 @@ public static class Controls
     private static readonly (string Action, Key Key)[] Defaults =
     {
         (MoveForward, Key.W), (MoveBackward, Key.S), (MoveLeft, Key.A), (MoveRight, Key.D),
-        (Jump, Key.Space), (Down, Key.Ctrl), (Sprint, Key.Shift), (Jetpack, Key.F), (MatchVelocity, Key.X),
+        (Jump, Key.Space), (Down, Key.Ctrl), (Sprint, Key.Shift), (Jetpack, Key.F), (Interact, Key.E), (MatchVelocity, Key.X), (ShipGravity, Key.G),
         (RollLeft, Key.Q), (RollRight, Key.E),
         (TimeFaster, Key.Bracketright), (TimeSlower, Key.Bracketleft), (Help, Key.F1),
     };

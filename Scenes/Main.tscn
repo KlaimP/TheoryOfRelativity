@@ -5,9 +5,11 @@
 [ext_resource type="Material" path="res://Shaders/sun_surface.tres" id="2_50glp"]
 [ext_resource type="Script" uid="uid://bw6whst7dlvyc" path="res://Player/SpacePlayer.cs" id="2_player"]
 [ext_resource type="Script" uid="uid://criodn8hl2fgy" path="res://Gravity/SunLight.cs" id="3_sunlight"]
-[ext_resource type="Script" uid="uid://bbi8qt5amc4fx" path="res://Gravity/PlanetAtmosphere.cs" id="4_atmo"]
 [ext_resource type="Shader" uid="uid://bawi1mylib136" path="res://Shaders/sun_corona.gdshader" id="6_corona"]
-[ext_resource type="Shader" uid="uid://cj2foijswxx4o" path="res://Shaders/atmosphere_rim.gdshader" id="7_50glp"]
+[ext_resource type="PackedScene" path="res://Scenes/HomePlanetBody.tscn" id="8_50glp"]
+[ext_resource type="PackedScene" path="res://Scenes/AlienPlanetBody.tscn" id="9_bmxlf"]
+[ext_resource type="PackedScene" path="res://Scenes/BlackHole.tscn" id="9_vy5pj"]
+[ext_resource type="PackedScene" path="res://Scenes/Ship.tscn" id="10_4kpch"]
 
 [sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_rgh2o"]
 panorama = ExtResource("1_rgh2o")
@@ -47,45 +49,6 @@ shader_parameter/ray_speed = 0.05
 [sub_resource type="QuadMesh" id="QuadMesh_corona"]
 material = SubResource("Material_corona")
 size = Vector2(16000, 16000)
-
-[sub_resource type="Gradient" id="Gradient_planet"]
-offsets = PackedFloat32Array(0, 0.45, 0.6, 1)
-colors = PackedColorArray(0.1, 0.25, 0.6, 1, 0.15, 0.35, 0.65, 1, 0.25, 0.5, 0.2, 1, 0.75, 0.7, 0.55, 1)
-
-[sub_resource type="FastNoiseLite" id="FastNoiseLite_planet"]
-frequency = 0.02
-
-[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_planet"]
-width = 1024
-noise = SubResource("FastNoiseLite_planet")
-color_ramp = SubResource("Gradient_planet")
-seamless = true
-
-[sub_resource type="StandardMaterial3D" id="Material_planet"]
-albedo_texture = SubResource("NoiseTexture2D_planet")
-
-[sub_resource type="SphereMesh" id="SphereMesh_planet"]
-material = SubResource("Material_planet")
-radius = 250.0
-height = 500.0
-radial_segments = 128
-rings = 64
-
-[sub_resource type="ShaderMaterial" id="Material_atmosphere"]
-render_priority = 0
-shader = ExtResource("7_50glp")
-shader_parameter/planet_radius = 250.0
-shader_parameter/sun_direction = Vector3(1, 0, 0)
-shader_parameter/thickness = 0.035
-shader_parameter/disk_haze = 0.35
-shader_parameter/disk_haze_power = 5.0
-shader_parameter/day_color = Color(0.35, 0.62, 1, 1)
-shader_parameter/sunset_color = Color(1, 0.45, 0.15, 1)
-shader_parameter/intensity = 1.5
-shader_parameter/terminator_width = 0.35
-shader_parameter/backlight = 1.5
-shader_parameter/sky_brightness = 0.5
-shader_parameter/horizon_boost = 2.5
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_moon"]
 frequency = 0.04
@@ -147,23 +110,11 @@ omni_range = 12000.0
 omni_attenuation = 0.0
 script = ExtResource("3_sunlight")
 
-[node name="Planet" type="MeshInstance3D" parent="." unique_id=65835546]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8600, 0, 0)
-mesh = SubResource("SphereMesh_planet")
-script = ExtResource("1_body")
-SurfaceGravity = 12.0
-SpinPeriod = 600.0
-
-[node name="Atmosphere" type="MeshInstance3D" parent="Planet" unique_id=402771955]
-script = ExtResource("4_atmo")
-AtmosphereMaterial = SubResource("Material_atmosphere")
-
 [node name="Moon" type="MeshInstance3D" parent="." unique_id=691040442]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9500, 0, 0)
 mesh = SubResource("SphereMesh_moon")
 script = ExtResource("1_body")
 SurfaceGravity = 5.0
-OrbitParentPath = NodePath("../Planet")
 OrbitDistance = 1000.0
 
 [node name="Player" type="CharacterBody3D" parent="." unique_id=175948608]
@@ -181,3 +132,14 @@ light_indirect_energy = 16.0
 shadow_enabled = true
 omni_range = 725.6
 omni_shadow_mode = 0
+
+[node name="BlackHole" parent="." unique_id=1932302196 instance=ExtResource("9_vy5pj")]
+transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, 0, 0, -340000)
+
+[node name="Planet" parent="." unique_id=2016162773 instance=ExtResource("8_50glp")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8600.152, 0, 0.059539795)
+
+[node name="AlienPlanet" parent="." unique_id=626286059 instance=ExtResource("9_bmxlf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -340000)
+
+[node name="Ship" parent="." unique_id=2123754219 instance=ExtResource("10_4kpch")]

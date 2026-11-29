@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" uid="uid://ca8pjk2niq70e" path="res://ship_greybox_2.tscn" id="1_model"]
+[ext_resource type="Script" uid="uid://ce5b7hch0u73f" path="res://Ship/Ship.cs" id="2_script"]
+
+[node name="Ship" instance=ExtResource("1_model")]
+script = ExtResource("2_script")

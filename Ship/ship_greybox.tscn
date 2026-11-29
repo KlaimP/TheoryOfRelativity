@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://b3moo5phedifa"]
+
+[ext_resource type="PackedScene" uid="uid://7mly2wlg43o3" path="res://Assets/ship_greybox.glb" id="1_cerpq"]
+[ext_resource type="Script" uid="uid://ce5b7hch0u73f" path="res://Ship/Ship.cs" id="2_1brgy"]
+
+[node name="ship_greybox" unique_id=2090527500 instance=ExtResource("1_cerpq")]
+script = ExtResource("2_1brgy")
